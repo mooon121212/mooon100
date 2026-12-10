@@ -135,7 +135,7 @@
 
   <script>
     const MODEL_URL = "https://teachablemachine.withgoogle.com/models/jAY0kdRwj/";
-    const CONFIDENCE_THRESHOLD = 0.75;
+    const CONFIDENCE_THRESHOLD = 0.50;
 
     let tmModel = null;
     let isRecognizing = false;
@@ -170,11 +170,15 @@
             const rawName = String(best.className || "").trim();
             const upperName = rawName.toUpperCase();
 
+            console.log("Top prediction:", best.className, pct + "%");
+
             if (
               best.probability < CONFIDENCE_THRESHOLD ||
-              ["NONE", "NO_HAND", "UNKNOWN", "BACKGROUND", "NO HAND", "STOP"].includes(upperName)
+              ["NONE", "NO_HAND", "UNKNOWN", "BACKGROUND", "NO HAND"].includes(upperName)
             ) {
-              updateHandPrediction(null, `لا توجد حركة واضحة (${pct}%) — إيقاف تلقائي`);
+              updateHandPrediction(null, `أعلى تطابق: ${rawName} (${pct}%) — إيقاف تلقائي`);
+            } else if (upperName === "STOP" || upperName === "S") {
+              updateHandPrediction("STOP", `أعلى تطابق: ${rawName} (${pct}%)`);
             } else {
               updateHandPrediction(rawName, `أعلى تطابق: ${rawName} (${pct}%)`);
             }
@@ -308,7 +312,7 @@
         "FORWARD": "F", "F": "F", "UP": "F", "أمام": "F", "للأمام": "F",
         "BACKWARD": "B", "B": "B", "DOWN": "B", "خلف": "B", "للخلف": "B",
         "RIGHT": "R", "R": "R", "يمين": "R",
-        "LEFT": "L", "L": "L", "يسار": "L",
+        "LEFT": "L", "L": "L", "يسار": "L", "يشار": "L",
         "STOP": "S", "S": "S", "توقف": "S"
       };
 
