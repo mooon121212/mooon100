@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>اختبار حركة اليد - mBot2</title>
+  <style>
+    * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #0f172a;
+      color: #f8fafc;
+      text-align: center;
+    }
+    .card {
+      max-width: 620px;
+      margin: 0 auto;
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 16px;
+    }
+    h2 { margin: 6px 0 12px; font-size: 20px; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      background: #22c55e;
+      color: #052e16;
+      margin-bottom: 12px;
+    }
+    #webcam-container {
+      display: flex;
+      justify-content: center;
+      margin: 10px 0;
+    }
+    #webcam-container canvas {
+      border-radius: 12px;
+      border: 2px solid #334155;
+      max-width: 100%;
+    }
+    .result-box {
+      margin-top: 12px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #0f172a;
+      border: 2px solid #38bdf8;
+    }
+    .main-cmd { font-size: 26px; font-weight: bold; color: #38bdf8; }
+    .sub-info { font-size: 13px; color: #cbd5e1; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>التحكم بحركة اليد — الفئات الخمس</h2>
+    <button id="startBtn">تشغيل الكاميرا والتعرّف</button>
+    <div id="webcam-container"></div>
+    <div class="result-box">
+      <div class="main-cmd" id="topCmd">بانتظار التشغيل</div>
+      <div class="sub-info" id="probInfo">اضغطي تشغيل الكاميرا وجرّبي حركات اليد الخمس.</div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <script>
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/jAY0kdRwj/";
+    const ALLOWED_CLASSES = ["FORWARD", "BACKWARD", "RIGHT", "LEFT", "STOP"];
+
+    let model, webcam;
+    let isRunning = false;
+
+    const startBtn = document.getElementById("startBtn");
+    const topCmd = document.getElementById("topCmd");
+    const probInfo = document.getElementById("probInfo");
+
+    async function init() {
+      if (isRunning) return;
+      try {
+        topCmd.textContent = "جاري تحميل الموديل...";
+        model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+
+        webcam = new tmImage.Webcam(320, 240, true);
+        await webcam.setup({ facingMode: "user" });
+        await webcam.play();
+
+        document.getElementById("webcam-container").innerHTML = "";
+        document.getElementById("webcam-container").appendChild(webcam.canvas);
+
+        isRunning = true;
+        window.requestAnimationFrame(loop);
+      } catch (err) {
+        topCmd.textContent = "تعذر التحميل";
+        probInfo.textContent = "تأكدي من الاتصال بالإنترنت وصلاحية الكاميرا وتشغيل الصفحة عبر https.";
+      }
+    }
+
+    async function loop() {
+      if (!isRunning) return;
+      webcam.update();
+      await predict();
+      window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+      const prediction = await model.predict(webcam.canvas);
+      const filtered = prediction.filter(p => ALLOWED_CLASSES.includes(p.className));
+      const pool = filtered.length ? filtered : prediction;
+
+      let best = pool[0];
+      for (let i = 1; i < pool.length; i++) {
+        if (pool[i].probability > best.probability) {
+          best = pool[i];
+        }
+      }
+
+      const pct = Math.round(best.probability * 100);
+      const finalCmd = pct >= 70 ? best.className : "STOP";
+      topCmd.textContent = finalCmd;
+      probInfo.textContent = `أعلى تطابق: ${best.className} (${pct}%)`;
+      window.dispatchEvent(new CustomEvent("handGesture", { detail: { gesture: finalCmd, confidence: pct } }));
+    }
+
+    startBtn.addEventListener("click", init);
+  </script>
+</body>
+</html>
