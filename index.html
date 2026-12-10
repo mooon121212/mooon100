@@ -1,130 +1,118 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>اختبار حركة اليد - mBot2</title>
-  <style>
-    * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
-    body {
-      margin: 0;
-      padding: 16px;
-      background: #0f172a;
-      color: #f8fafc;
-      text-align: center;
-    }
-    .card {
-      max-width: 620px;
-      margin: 0 auto;
-      background: #1e293b;
-      border-radius: 16px;
-      padding: 16px;
-    }
-    h2 { margin: 6px 0 12px; font-size: 20px; }
-    button {
-      border: none;
-      border-radius: 10px;
-      padding: 10px 18px;
-      font-size: 14px;
-      font-weight: bold;
-      cursor: pointer;
-      background: #22c55e;
-      color: #052e16;
-      margin-bottom: 12px;
-    }
-    #webcam-container {
-      display: flex;
-      justify-content: center;
-      margin: 10px 0;
-    }
-    #webcam-container canvas {
-      border-radius: 12px;
-      border: 2px solid #334155;
-      max-width: 100%;
-    }
-    .result-box {
-      margin-top: 12px;
-      padding: 14px;
-      border-radius: 12px;
-      background: #0f172a;
-      border: 2px solid #38bdf8;
-    }
-    .main-cmd { font-size: 26px; font-weight: bold; color: #38bdf8; }
-    .sub-info { font-size: 13px; color: #cbd5e1; margin-top: 6px; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h2>التحكم بحركة اليد — الفئات الخمس</h2>
-    <button id="startBtn">تشغيل الكاميرا والتعرّف</button>
-    <div id="webcam-container"></div>
-    <div class="result-box">
-      <div class="main-cmd" id="topCmd">بانتظار التشغيل</div>
-      <div class="sub-info" id="probInfo">اضغطي تشغيل الكاميرا وجرّبي حركات اليد الخمس.</div>
-    </div>
-  </div>
+<div style="margin: 12px 0; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap;">
+  <button id="connectSerialBtn" type="button" onclick="connectRobotSerial()" style="padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: #fff; font-weight: bold; cursor: pointer;">
+    ربط الروبوت (USB / Serial)
+  </button>
+  <span id="serialStatus" style="font-size: 14px; font-weight: bold; color: #cbd5e1;">
+    غير متصل بالروبوت
+  </span>
+</div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
-  <script>
-    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/jAY0kdRwj/";
-    const ALLOWED_CLASSES = ["FORWARD", "BACKWARD", "RIGHT", "LEFT", "STOP"];
+<script>
+  let lastSentCmd = null;
+  let noHandTimer = null;
+  let serialPort = null;
+  let serialWriter = null;
 
-    let model, webcam;
-    let isRunning = false;
+  async function connectRobotSerial() {
+    const statusEl = document.getElementById("serialStatus");
+    try {
+      if (!("serial" in navigator)) {
+        alert("المتصفح لا يدعم Web Serial. استخدمي Google Chrome أو Microsoft Edge على اللابتوب.");
+        return;
+      }
 
-    const startBtn = document.getElementById("startBtn");
-    const topCmd = document.getElementById("topCmd");
-    const probInfo = document.getElementById("probInfo");
+      serialPort = await navigator.serial.requestPort();
+      await serialPort.open({ baudRate: 115200 });
 
-    async function init() {
-      if (isRunning) return;
-      try {
-        topCmd.textContent = "جاري تحميل الموديل...";
-        model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+      const textEncoder = new TextEncoderStream();
+      textEncoder.readable.pipeTo(serialPort.writable);
+      serialWriter = textEncoder.writable.getWriter();
 
-        webcam = new tmImage.Webcam(320, 240, true);
-        await webcam.setup({ facingMode: "user" });
-        await webcam.play();
-
-        document.getElementById("webcam-container").innerHTML = "";
-        document.getElementById("webcam-container").appendChild(webcam.canvas);
-
-        isRunning = true;
-        window.requestAnimationFrame(loop);
-      } catch (err) {
-        topCmd.textContent = "تعذر التحميل";
-        probInfo.textContent = "تأكدي من الاتصال بالإنترنت وصلاحية الكاميرا وتشغيل الصفحة عبر https.";
+      if (statusEl) {
+        statusEl.textContent = "متصل بالروبوت وجاهز للأوامر";
+        statusEl.style.color = "#22c55e";
+      }
+      console.log("Connected to mBot2 Serial!");
+    } catch (err) {
+      console.error("Serial connection error:", err);
+      if (statusEl) {
+        statusEl.textContent = "تعذّر الاتصال أو تم الإلغاء";
+        statusEl.style.color = "#ef4444";
       }
     }
+  }
 
-    async function loop() {
-      if (!isRunning) return;
-      webcam.update();
-      await predict();
-      window.requestAnimationFrame(loop);
+  function sendGestureCommand(rawCmd) {
+    // إذا لم تُلتقط يد أو النتيجة غير واضحة، نُوقف الروبوت بـ S
+    if (!rawCmd || rawCmd === "NONE" || rawCmd === "UNKNOWN") {
+      if (!noHandTimer) {
+        noHandTimer = setTimeout(() => {
+          if (lastSentCmd !== "S") {
+            lastSentCmd = "S";
+            dispatchCommandToBridge("S");
+          }
+        }, 150);
+      }
+      return;
     }
 
-    async function predict() {
-      const prediction = await model.predict(webcam.canvas);
-      const filtered = prediction.filter(p => ALLOWED_CLASSES.includes(p.className));
-      const pool = filtered.length ? filtered : prediction;
+    if (noHandTimer) {
+      clearTimeout(noHandTimer);
+      noHandTimer = null;
+    }
 
-      let best = pool[0];
-      for (let i = 1; i < pool.length; i++) {
-        if (pool[i].probability > best.probability) {
-          best = pool[i];
+    const mapCmd = {
+      "FORWARD": "F", "F": "F", "UP": "F", "أمام": "F", "للأمام": "F",
+      "BACKWARD": "B", "B": "B", "DOWN": "B", "خلف": "B", "للخلف": "B",
+      "RIGHT": "R", "R": "R", "يمين": "R",
+      "LEFT": "L", "L": "L", "يسار": "L",
+      "STOP": "S", "S": "S", "توقف": "S"
+    };
+
+    const cmd = mapCmd[String(rawCmd).trim().toUpperCase()] || "S";
+
+    if (cmd !== lastSentCmd) {
+      lastSentCmd = cmd;
+      dispatchCommandToBridge(cmd);
+    }
+  }
+
+  async function dispatchCommandToBridge(cmd) {
+    console.log("Send CMD:", cmd);
+
+    if (serialWriter) {
+      try {
+        await serialWriter.write(cmd + "\n");
+      } catch (err) {
+        console.error("Failed to write command:", err);
+      }
+    }
+  }
+
+  // دالة مساعدة يمكنكِ استدعاؤها مباشرة من كود الكاميرا عند تغيّر النتيجة
+  function onGestureDetected(label) {
+    sendGestureCommand(label);
+  }
+
+  // مراقبة تلقائية للنص المعروض في الصفحة (مثل STOP / RIGHT / FORWARD) إذا لم يُستدعَ التابع يدوياً
+  window.addEventListener("DOMContentLoaded", () => {
+    const observer = new MutationObserver(() => {
+      const candidates = document.querySelectorAll("div, span, p, h1, h2, h3, strong");
+      for (const el of candidates) {
+        if (el.id === "serialStatus" || el.id === "connectSerialBtn") continue;
+        if (el.children.length > 0) continue;
+        const txt = (el.textContent || "").trim().toUpperCase();
+        if (["FORWARD", "BACKWARD", "RIGHT", "LEFT", "STOP", "F", "B", "R", "L", "S"].includes(txt)) {
+          sendGestureCommand(txt);
+          break;
         }
       }
+    });
 
-      const pct = Math.round(best.probability * 100);
-      const finalCmd = pct >= 70 ? best.className : "STOP";
-      topCmd.textContent = finalCmd;
-      probInfo.textContent = `أعلى تطابق: ${best.className} (${pct}%)`;
-      window.dispatchEvent(new CustomEvent("handGesture", { detail: { gesture: finalCmd, confidence: pct } }));
-    }
-
-    startBtn.addEventListener("click", init);
-  </script>
-</body>
-</html>
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+  });
+</script>
