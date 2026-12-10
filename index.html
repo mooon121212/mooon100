@@ -105,6 +105,8 @@
       color: #94a3b8;
     }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
 </head>
 <body>
   <div class="card">
@@ -132,20 +134,69 @@
   </div>
 
   <script>
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/jAY0kdRwj/";
+    const CONFIDENCE_THRESHOLD = 0.75;
+
+    let tmModel = null;
+    let isRecognizing = false;
     let cameraStream = null;
     let lastSentCmd = null;
     let noHandTimer = null;
     let serialPort = null;
     let serialWriter = null;
 
-    // تشغيل أو إيقاف الكاميرا
+    async function loadGestureModel() {
+      if (tmModel) return tmModel;
+      const modelURL = MODEL_URL + "model.json";
+      const metadataURL = MODEL_URL + "metadata.json";
+      tmModel = await tmImage.load(modelURL, metadataURL);
+      return tmModel;
+    }
+
+    async function recognitionLoop() {
+      const videoEl = document.getElementById("webcamVideo");
+      while (isRecognizing && cameraStream && tmModel) {
+        if (videoEl.readyState >= 2) {
+          try {
+            const predictions = await tmModel.predict(videoEl);
+            let best = predictions[0];
+            for (let i = 1; i < predictions.length; i++) {
+              if (predictions[i].probability > best.probability) {
+                best = predictions[i];
+              }
+            }
+
+            const pct = Math.round(best.probability * 100);
+            const rawName = String(best.className || "").trim();
+            const upperName = rawName.toUpperCase();
+
+            if (
+              best.probability < CONFIDENCE_THRESHOLD ||
+              ["NONE", "NO_HAND", "UNKNOWN", "BACKGROUND", "NO HAND", "STOP"].includes(upperName)
+            ) {
+              updateHandPrediction(null, `لا توجد حركة واضحة (${pct}%) — إيقاف تلقائي`);
+            } else {
+              updateHandPrediction(rawName, `أعلى تطابق: ${rawName} (${pct}%)`);
+            }
+          } catch (err) {
+            console.error("Prediction error:", err);
+          }
+        }
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    }
+
+    // تشغيل أو إيقاف الكاميرا والتعرّف
     async function toggleCamera() {
       const btn = document.getElementById("toggleCamBtn");
       const detailsEl = document.getElementById("matchDetails");
 
-      if (cameraStream) {
-        cameraStream.getTracks().forEach((track) => track.stop());
-        cameraStream = null;
+      if (cameraStream || isRecognizing) {
+        isRecognizing = false;
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((track) => track.stop());
+          cameraStream = null;
+        }
         document.getElementById("webcamVideo").srcObject = null;
         btn.textContent = "تشغيل الكاميرا والتعرّف";
         detailsEl.textContent = "تم إيقاف الكاميرا";
@@ -154,16 +205,25 @@
       }
 
       try {
+        detailsEl.textContent = "جاري تحميل نموذج التعرّف وتشغيل الكاميرا...";
+        await loadGestureModel();
+
         cameraStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "user" },
           audio: false
         });
-        document.getElementById("webcamVideo").srcObject = cameraStream;
+        const videoEl = document.getElementById("webcamVideo");
+        videoEl.srcObject = cameraStream;
+        await videoEl.play();
+
+        isRecognizing = true;
         btn.textContent = "إيقاف الكاميرا";
-        detailsEl.textContent = "الكاميرا تعمل — وجّهي يدكِ أمام الكاميرا";
+        detailsEl.textContent = "الكاميرا والنموذج يعملان — وجّهي يدكِ أمام الكاميرا";
+        recognitionLoop();
       } catch (err) {
-        console.error("Camera error:", err);
-        detailsEl.textContent = "تعذّر تشغيل الكاميرا — تأكدي من إعطاء الإذن";
+        console.error("Camera or model error:", err);
+        isRecognizing = false;
+        detailsEl.textContent = "تعذّر تشغيل الكاميرا أو تحميل النموذج — تأكدي من الصلاحيات والإنترنت";
       }
     }
 
@@ -272,9 +332,6 @@
       }
     }
 
-    // دالة جاهزة لاستدعائها من نموذج التعرّف على اليد كلما ظهرت نتيجة جديدة
-    // مثال: updateHandPrediction("FORWARD", "أعلى تطابق: FORWARD (92%)");
-    // وعند عدم وجود يد: updateHandPrediction(null, "لا توجد يد أمام الكاميرا");
     function updateHandPrediction(label, infoText = "") {
       setGestureState(label, infoText);
     }
