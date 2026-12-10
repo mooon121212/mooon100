@@ -143,7 +143,6 @@
     let lastSentCmd = null;
     let noHandTimer = null;
     let serialPort = null;
-    let serialWriter = null;
 
     async function loadGestureModel() {
       if (tmModel) return tmModel;
@@ -243,10 +242,6 @@
         serialPort = await navigator.serial.requestPort();
         await serialPort.open({ baudRate: 115200 });
 
-        const textEncoder = new TextEncoderStream();
-        textEncoder.readable.pipeTo(serialPort.writable);
-        serialWriter = textEncoder.writable.getWriter();
-
         statusEl.textContent = "متصل بالروبوت وجاهز للأوامر";
         statusEl.style.color = "#22c55e";
         console.log("Connected to mBot2 Serial!");
@@ -327,12 +322,15 @@
     async function dispatchCommandToBridge(cmd) {
       console.log("Send CMD:", cmd);
 
-      if (serialWriter) {
-        try {
-          await serialWriter.write(cmd + "\n");
-        } catch (err) {
-          console.error("Failed to write command:", err);
+      try {
+        if (serialPort && serialPort.writable) {
+          const writer = serialPort.writable.getWriter();
+          const encoder = new TextEncoder();
+          await writer.write(encoder.encode(cmd + "\n"));
+          writer.releaseLock();
         }
+      } catch (err) {
+        console.error("Failed to write command:", err);
       }
     }
 
