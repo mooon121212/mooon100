@@ -1,118 +1,283 @@
-<div style="margin: 12px 0; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap;">
-  <button id="connectSerialBtn" type="button" onclick="connectRobotSerial()" style="padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: #fff; font-weight: bold; cursor: pointer;">
-    ربط الروبوت (USB / Serial)
-  </button>
-  <span id="serialStatus" style="font-size: 14px; font-weight: bold; color: #cbd5e1;">
-    غير متصل بالروبوت
-  </span>
-</div>
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>التحكم بحركة اليد — الفئات الخمس</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 18px;
+      padding: 24px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: 24px;
+      font-weight: 800;
+    }
+    .controls-row {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.1s ease;
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    #toggleCamBtn {
+      background: #16a34a;
+      color: #ffffff;
+    }
+    #connectSerialBtn {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    #serialStatus {
+      display: inline-block;
+      margin-bottom: 16px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+    .video-box {
+      width: 100%;
+      max-width: 420px;
+      aspect-ratio: 4 / 3;
+      margin: 0 auto 18px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #020617;
+      border: 2px solid #334155;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .command-box {
+      background: #0b1220;
+      border: 2px solid #0284c7;
+      border-radius: 14px;
+      padding: 16px;
+    }
+    #commandDisplay {
+      font-size: 38px;
+      font-weight: 900;
+      color: #38bdf8;
+      letter-spacing: 1px;
+    }
+    #matchDetails {
+      margin-top: 6px;
+      font-size: 15px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>التحكم بحركة اليد — الفئات الخمس</h1>
 
-<script>
-  let lastSentCmd = null;
-  let noHandTimer = null;
-  let serialPort = null;
-  let serialWriter = null;
+    <div class="controls-row">
+      <button id="toggleCamBtn" type="button" onclick="toggleCamera()">
+        تشغيل الكاميرا والتعرّف
+      </button>
+      <button id="connectSerialBtn" type="button" onclick="connectRobotSerial()">
+        ربط الروبوت (USB / Serial)
+      </button>
+    </div>
 
-  async function connectRobotSerial() {
-    const statusEl = document.getElementById("serialStatus");
-    try {
-      if (!("serial" in navigator)) {
-        alert("المتصفح لا يدعم Web Serial. استخدمي Google Chrome أو Microsoft Edge على اللابتوب.");
+    <div id="serialStatus">غير متصل بالروبوت</div>
+
+    <div class="video-box">
+      <video id="webcamVideo" autoplay playsinline muted></video>
+    </div>
+
+    <div class="command-box">
+      <div id="commandDisplay">STOP</div>
+      <div id="matchDetails">بانتظار تشغيل الكاميرا أو توجيه حركة اليد</div>
+    </div>
+  </div>
+
+  <script>
+    let cameraStream = null;
+    let lastSentCmd = null;
+    let noHandTimer = null;
+    let serialPort = null;
+    let serialWriter = null;
+
+    // تشغيل أو إيقاف الكاميرا
+    async function toggleCamera() {
+      const btn = document.getElementById("toggleCamBtn");
+      const detailsEl = document.getElementById("matchDetails");
+
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((track) => track.stop());
+        cameraStream = null;
+        document.getElementById("webcamVideo").srcObject = null;
+        btn.textContent = "تشغيل الكاميرا والتعرّف";
+        detailsEl.textContent = "تم إيقاف الكاميرا";
+        setGestureState("STOP", "الكاميرا متوقفة");
         return;
       }
 
-      serialPort = await navigator.serial.requestPort();
-      await serialPort.open({ baudRate: 115200 });
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user" },
+          audio: false
+        });
+        document.getElementById("webcamVideo").srcObject = cameraStream;
+        btn.textContent = "إيقاف الكاميرا";
+        detailsEl.textContent = "الكاميرا تعمل — وجّهي يدكِ أمام الكاميرا";
+      } catch (err) {
+        console.error("Camera error:", err);
+        detailsEl.textContent = "تعذّر تشغيل الكاميرا — تأكدي من إعطاء الإذن";
+      }
+    }
 
-      const textEncoder = new TextEncoderStream();
-      textEncoder.readable.pipeTo(serialPort.writable);
-      serialWriter = textEncoder.writable.getWriter();
+    // الاتصال بمنفذ Serial عبر Chrome أو Edge
+    async function connectRobotSerial() {
+      const statusEl = document.getElementById("serialStatus");
+      try {
+        if (!("serial" in navigator)) {
+          alert("المتصفح لا يدعم Web Serial. استخدمي Google Chrome أو Microsoft Edge على اللابتوب.");
+          return;
+        }
 
-      if (statusEl) {
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate: 115200 });
+
+        const textEncoder = new TextEncoderStream();
+        textEncoder.readable.pipeTo(serialPort.writable);
+        serialWriter = textEncoder.writable.getWriter();
+
         statusEl.textContent = "متصل بالروبوت وجاهز للأوامر";
         statusEl.style.color = "#22c55e";
-      }
-      console.log("Connected to mBot2 Serial!");
-    } catch (err) {
-      console.error("Serial connection error:", err);
-      if (statusEl) {
+        console.log("Connected to mBot2 Serial!");
+      } catch (err) {
+        console.error("Serial connection error:", err);
         statusEl.textContent = "تعذّر الاتصال أو تم الإلغاء";
         statusEl.style.color = "#ef4444";
       }
     }
-  }
 
-  function sendGestureCommand(rawCmd) {
-    // إذا لم تُلتقط يد أو النتيجة غير واضحة، نُوقف الروبوت بـ S
-    if (!rawCmd || rawCmd === "NONE" || rawCmd === "UNKNOWN") {
+    // تحديث الواجهة وإرسال الأمر مع إيقاف تلقائي S عند إبعاد اليد
+    function setGestureState(rawLabel, confidenceText = "") {
+      const displayEl = document.getElementById("commandDisplay");
+      const detailsEl = document.getElementById("matchDetails");
+
+      if (!rawLabel || ["NONE", "NO_HAND", "UNKNOWN"].includes(String(rawLabel).trim().toUpperCase())) {
+        displayEl.textContent = "STOP";
+        if (confidenceText) {
+          detailsEl.textContent = confidenceText;
+        }
+        scheduleStopWhenNoHand();
+        return;
+      }
+
+      if (noHandTimer) {
+        clearTimeout(noHandTimer);
+        noHandTimer = null;
+      }
+
+      const normalized = String(rawLabel).trim().toUpperCase();
+      displayEl.textContent = normalized;
+      if (confidenceText) {
+        detailsEl.textContent = confidenceText;
+      }
+
+      sendGestureCommand(normalized);
+    }
+
+    function scheduleStopWhenNoHand() {
       if (!noHandTimer) {
         noHandTimer = setTimeout(() => {
+          noHandTimer = null;
           if (lastSentCmd !== "S") {
             lastSentCmd = "S";
             dispatchCommandToBridge("S");
           }
         }, 150);
       }
-      return;
     }
 
-    if (noHandTimer) {
-      clearTimeout(noHandTimer);
-      noHandTimer = null;
-    }
+    function sendGestureCommand(rawCmd) {
+      if (!rawCmd || ["NONE", "NO_HAND", "UNKNOWN"].includes(String(rawCmd).trim().toUpperCase())) {
+        scheduleStopWhenNoHand();
+        return;
+      }
 
-    const mapCmd = {
-      "FORWARD": "F", "F": "F", "UP": "F", "أمام": "F", "للأمام": "F",
-      "BACKWARD": "B", "B": "B", "DOWN": "B", "خلف": "B", "للخلف": "B",
-      "RIGHT": "R", "R": "R", "يمين": "R",
-      "LEFT": "L", "L": "L", "يسار": "L",
-      "STOP": "S", "S": "S", "توقف": "S"
-    };
+      if (noHandTimer) {
+        clearTimeout(noHandTimer);
+        noHandTimer = null;
+      }
 
-    const cmd = mapCmd[String(rawCmd).trim().toUpperCase()] || "S";
+      const mapCmd = {
+        "FORWARD": "F", "F": "F", "UP": "F", "أمام": "F", "للأمام": "F",
+        "BACKWARD": "B", "B": "B", "DOWN": "B", "خلف": "B", "للخلف": "B",
+        "RIGHT": "R", "R": "R", "يمين": "R",
+        "LEFT": "L", "L": "L", "يسار": "L",
+        "STOP": "S", "S": "S", "توقف": "S"
+      };
 
-    if (cmd !== lastSentCmd) {
-      lastSentCmd = cmd;
-      dispatchCommandToBridge(cmd);
-    }
-  }
+      const cmd = mapCmd[String(rawCmd).trim().toUpperCase()] || "S";
 
-  async function dispatchCommandToBridge(cmd) {
-    console.log("Send CMD:", cmd);
-
-    if (serialWriter) {
-      try {
-        await serialWriter.write(cmd + "\n");
-      } catch (err) {
-        console.error("Failed to write command:", err);
+      if (cmd !== lastSentCmd) {
+        lastSentCmd = cmd;
+        dispatchCommandToBridge(cmd);
       }
     }
-  }
 
-  // دالة مساعدة يمكنكِ استدعاؤها مباشرة من كود الكاميرا عند تغيّر النتيجة
-  function onGestureDetected(label) {
-    sendGestureCommand(label);
-  }
+    async function dispatchCommandToBridge(cmd) {
+      console.log("Send CMD:", cmd);
 
-  // مراقبة تلقائية للنص المعروض في الصفحة (مثل STOP / RIGHT / FORWARD) إذا لم يُستدعَ التابع يدوياً
-  window.addEventListener("DOMContentLoaded", () => {
-    const observer = new MutationObserver(() => {
-      const candidates = document.querySelectorAll("div, span, p, h1, h2, h3, strong");
-      for (const el of candidates) {
-        if (el.id === "serialStatus" || el.id === "connectSerialBtn") continue;
-        if (el.children.length > 0) continue;
-        const txt = (el.textContent || "").trim().toUpperCase();
-        if (["FORWARD", "BACKWARD", "RIGHT", "LEFT", "STOP", "F", "B", "R", "L", "S"].includes(txt)) {
-          sendGestureCommand(txt);
-          break;
+      if (serialWriter) {
+        try {
+          await serialWriter.write(cmd + "\n");
+        } catch (err) {
+          console.error("Failed to write command:", err);
         }
       }
-    });
+    }
 
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      characterData: true
-    });
-  });
-</script>
+    // دالة جاهزة لاستدعائها من نموذج التعرّف على اليد كلما ظهرت نتيجة جديدة
+    // مثال: updateHandPrediction("FORWARD", "أعلى تطابق: FORWARD (92%)");
+    // وعند عدم وجود يد: updateHandPrediction(null, "لا توجد يد أمام الكاميرا");
+    function updateHandPrediction(label, infoText = "") {
+      setGestureState(label, infoText);
+    }
+  </script>
+</body>
+</html>
