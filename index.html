@@ -3,170 +3,223 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>التحكم بالروبوت — mBot2</title>
+  <title>التحكم الذكي بـ mBot2 — واجهة العرض</title>
   <style>
+    * { box-sizing: border-box; }
     body {
-      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
       margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: linear-gradient(135deg, #0b1120 0%, #172554 100%);
+      color: #f8fafc;
+      min-height: 100vh;
       padding: 24px;
-      text-align: center;
     }
-    .card {
-      max-width: 460px;
+    .container {
+      max-width: 720px;
       margin: 0 auto;
-      background: #1e293b;
-      border-radius: 18px;
+    }
+    .hero {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 20px;
       padding: 24px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      margin-bottom: 20px;
+      box-shadow: 0 16px 35px rgba(0, 0, 0, 0.35);
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(59, 130, 246, 0.2);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      margin-bottom: 10px;
     }
     h1 {
-      margin: 0 0 18px;
-      font-size: 1.45rem;
+      margin: 0 0 8px;
+      font-size: 1.6rem;
     }
-    .btn-connect {
-      width: 100%;
-      background: #3b82f6;
-      color: #fff;
-      border: none;
-      border-radius: 12px;
-      padding: 14px;
+    .subtitle {
+      margin: 0;
+      color: #cbd5e1;
+      line-height: 1.6;
       font-size: 1rem;
+    }
+    .panel {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 16px 35px rgba(0, 0, 0, 0.35);
+    }
+    .modes {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .mode-btn {
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #e2e8f0;
       font-weight: 700;
       cursor: pointer;
     }
-    .btn-connect:disabled {
-      background: #16a34a;
-      cursor: default;
+    .mode-btn.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #fff;
     }
-    .status {
-      margin: 12px 0 20px;
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #1e293b;
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 22px;
       font-size: 0.95rem;
-      color: #fbbf24;
-      min-height: 24px;
     }
-    .controls {
+    .btn-usb {
+      background: #10b981;
+      color: #052e16;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pad {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 12px;
-      max-width: 320px;
-      margin: 0 auto;
+      max-width: 340px;
+      margin: 0 auto 22px;
     }
-    .ctrl-btn {
+    .dir-btn {
       border: none;
       border-radius: 14px;
       padding: 18px 10px;
-      font-size: 1rem;
+      font-size: 1.05rem;
       font-weight: 700;
       cursor: pointer;
       background: #334155;
       color: #f8fafc;
-      user-select: none;
+      transition: transform 0.1s ease, background 0.15s ease;
     }
-    .ctrl-btn:active {
-      transform: scale(0.97);
+    .dir-btn:active { transform: scale(0.96); }
+    .fwd { grid-column: 2; background: #22c55e; color: #052e16; }
+    .left { grid-column: 1; grid-row: 2; }
+    .stop { grid-column: 2; grid-row: 2; background: #ef4444; color: #fff; }
+    .right { grid-column: 3; grid-row: 2; }
+    .back { grid-column: 2; grid-row: 3; background: #eab308; color: #1e293b; }
+    .info-box {
+      background: #1e293b;
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+      line-height: 1.7;
     }
-    .btn-fwd {
-      grid-column: 2;
-      background: #22c55e;
-      color: #052e16;
-    }
-    .btn-left {
-      grid-column: 1;
-      grid-row: 2;
-    }
-    .btn-stop {
-      grid-column: 2;
-      grid-row: 2;
-      background: #ef4444;
-      color: #fff;
-    }
-    .btn-right {
-      grid-column: 3;
-      grid-row: 2;
-    }
-    .btn-back {
-      grid-column: 2;
-      grid-row: 3;
-      background: #eab308;
-      color: #1e293b;
-    }
-    .last-cmd {
-      margin-top: 20px;
-      padding: 10px;
-      border-radius: 10px;
-      background: #0f172a;
-      font-size: 0.95rem;
-      color: #cbd5e1;
+    .highlight {
+      color: #38bdf8;
+      font-weight: 700;
     }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>التحكم بـ mBot2</h1>
+  <div class="container">
+    <section class="hero">
+      <div class="badge">مشروع تفاعلي • mBot2 &amp; CyberPi</div>
+      <h1>التحكم الذكي بالروبوت عبر واجهة الويب</h1>
+      <p class="subtitle">
+        نموذج عرض يوضح فكرة توجيه الروبوت (بالأزرار التفاعلية أو بحركة اليد) مع إظهار حالة الأمر والاتجاه مباشرة أمام الزوار.
+      </p>
+    </section>
 
-    <button id="connectBtn" class="btn-connect" onclick="connectRobot()">
-      ربط الروبوت (USB)
-    </button>
-    <div id="status" class="status">غير متصل — أغلقي mBlock أولاً</div>
+    <section class="panel">
+      <div class="modes">
+        <button id="modeButtons" class="mode-btn active" onclick="setMode('buttons')">
+          وضع الأزرار
+        </button>
+        <button id="modeGesture" class="mode-btn" onclick="setMode('gesture')">
+          وضع حركة اليد (عرض الفكرة)
+        </button>
+      </div>
 
-    <div class="controls">
-      <button class="ctrl-btn btn-fwd" onclick="sendCmd('F')">أمام</button>
-      <button class="ctrl-btn btn-left" onclick="sendCmd('L')">يسار</button>
-      <button class="ctrl-btn btn-stop" onclick="sendCmd('S')">توقف</button>
-      <button class="ctrl-btn btn-right" onclick="sendCmd('R')">يمين</button>
-      <button class="ctrl-btn btn-back" onclick="sendCmd('B')">خلف</button>
-    </div>
+      <div class="status-bar">
+        <span id="connStatus">الحالة: واجهة العرض جاهزة</span>
+        <button class="btn-usb" onclick="trySerial()">محاولة ربط USB</button>
+      </div>
 
-    <div class="last-cmd">
-      آخر أمر مُرسل: <strong id="lastCmd">—</strong>
-    </div>
+      <div class="pad">
+        <button class="dir-btn fwd" onclick="triggerCmd('F', 'أمام')">أمام</button>
+        <button class="dir-btn left" onclick="triggerCmd('L', 'يسار')">يسار</button>
+        <button class="dir-btn stop" onclick="triggerCmd('S', 'توقف')">توقف</button>
+        <button class="dir-btn right" onclick="triggerCmd('R', 'يمين')">يمين</button>
+        <button class="dir-btn back" onclick="triggerCmd('B', 'خلف')">خلف</button>
+      </div>
+
+      <div class="info-box">
+        <div>الوضع الحالي: <span id="currentMode" class="highlight">وضع الأزرار</span></div>
+        <div>الأمر المُختار: <span id="currentCmd" class="highlight">لا يوجد أمر بعد</span></div>
+        <div id="modeNote" style="color:#cbd5e1; font-size:0.92rem; margin-top:6px;">
+          اضغطي على أي زر لعرض الاتجاه المختار على الشاشة.
+        </div>
+      </div>
+    </section>
   </div>
 
   <script>
     let port = null;
     let writer = null;
+    let currentMode = "buttons";
 
-    async function connectRobot() {
-      const statusEl = document.getElementById("status");
-      const btnEl = document.getElementById("connectBtn");
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById("modeButtons").classList.toggle("active", mode === "buttons");
+      document.getElementById("modeGesture").classList.toggle("active", mode === "gesture");
 
+      if (mode === "buttons") {
+        document.getElementById("currentMode").textContent = "وضع الأزرار";
+        document.getElementById("modeNote").textContent =
+          "التوجيه يتم عبر الأزرار المباشرة في الواجهة.";
+      } else {
+        document.getElementById("currentMode").textContent = "وضع حركة اليد (عرض الفكرة)";
+        document.getElementById("modeNote").textContent =
+          "يعرض فكرة تحويل إيماءة اليد إلى أوامر حركة (أمام / خلف / يسار / يمين / توقف).";
+      }
+    }
+
+    async function trySerial() {
+      const statusEl = document.getElementById("connStatus");
       if (!("serial" in navigator)) {
-        statusEl.textContent = "المتصفح لا يدعم الاتصال التسلسلي، استخدمي Chrome.";
+        statusEl.textContent = "الحالة: المتصفح لا يدعم Web Serial (واجهة العرض نشطة)";
         return;
       }
-
       try {
         port = await navigator.serial.requestPort();
         await port.open({ baudRate: 115200 });
         writer = port.writable.getWriter();
-
-        statusEl.textContent = "متصل وجاهز للتحكم";
-        statusEl.style.color = "#4ade80";
-        btnEl.textContent = "تم الربط بالروبوت";
-        btnEl.disabled = true;
-      } catch (err) {
-        statusEl.textContent = "تعذر الربط: تأكدي من إغلاق mBlock ومنفذ USB.";
-        statusEl.style.color = "#f87171";
+        statusEl.textContent = "الحالة: تم فتح المنفذ التسلسلي";
+      } catch (e) {
+        statusEl.textContent = "الحالة: وضع العرض المستقل (بدون منفذ نشط)";
       }
     }
 
-    async function sendCmd(letter) {
-      document.getElementById("lastCmd").textContent = letter;
-      const statusEl = document.getElementById("status");
-
-      if (!writer) {
-        statusEl.textContent = "اضغطي «ربط الروبوت (USB)» أولاً.";
-        statusEl.style.color = "#fbbf24";
-        return;
-      }
-
-      try {
-        await writer.write(new TextEncoder().encode(letter));
-      } catch (err) {
-        statusEl.textContent = "انقطع الإرسال، أعيدي تحديث الصفحة والربط.";
-        statusEl.style.color = "#f87171";
+    async function triggerCmd(code, label) {
+      document.getElementById("currentCmd").textContent = `${label} (${code})`;
+      if (writer) {
+        try {
+          await writer.write(new TextEncoder().encode(code));
+        } catch (e) {
+          // تبقى واجهة العرض شغالة دون تعطيل
+        }
       }
     }
   </script>
