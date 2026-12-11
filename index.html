@@ -7,9 +7,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
     body {
       font-family: Tahoma, Arial, sans-serif;
       background: #f1f5f9;
@@ -26,16 +24,8 @@
       padding: 24px;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
     }
-    h1 {
-      margin: 0 0 8px;
-      font-size: 24px;
-      color: #0f172a;
-    }
-    .subtitle {
-      margin: 0 0 20px;
-      color: #475569;
-      font-size: 15px;
-    }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    .subtitle { margin: 0 0 20px; color: #475569; font-size: 15px; }
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -52,11 +42,8 @@
       font-size: 15px;
       font-weight: bold;
       cursor: pointer;
-      transition: background 0.2s ease;
     }
-    button:hover {
-      background: #115e59;
-    }
+    button:hover { background: #115e59; }
     .status-box {
       padding: 12px 14px;
       border-radius: 10px;
@@ -92,33 +79,12 @@
       border: 2px solid #cbd5e1;
       background: #f8fafc;
     }
-    .room-title {
-      font-weight: bold;
-      font-size: 16px;
-      margin-bottom: 6px;
-    }
-    .room-desc {
-      font-size: 14px;
-      color: #334155;
-      line-height: 1.5;
-    }
-    .unsterile-card {
-      border-color: #ef4444;
-      background: #fef2f2;
-    }
-    .semi-card {
-      border-color: #f59e0b;
-      background: #fffbeb;
-    }
-    .sterile-card {
-      border-color: #22c55e;
-      background: #f0fdf4;
-    }
-    @media (max-width: 640px) {
-      .rooms-grid {
-        grid-template-columns: 1fr;
-      }
-    }
+    .room-title { font-weight: bold; font-size: 16px; margin-bottom: 6px; }
+    .room-desc { font-size: 14px; color: #334155; line-height: 1.5; }
+    .unsterile-card { border-color: #ef4444; background: #fef2f2; }
+    .semi-card { border-color: #f59e0b; background: #fffbeb; }
+    .sterile-card { border-color: #22c55e; background: #f0fdf4; }
+    @media (max-width: 640px) { .rooms-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -159,7 +125,6 @@
 
     let model;
     let webcam;
-    let maxPredictions;
     let writableCharacteristics = [];
     let lastSentCommand = "";
 
@@ -170,14 +135,10 @@
           statusEl.textContent = "المتصفح الحالي لا يدعم Web Bluetooth؛ يُرجى استخدام Google Chrome أو Edge.";
           return;
         }
-
         writableCharacteristics = [];
         lastSentCommand = "";
 
-        const device = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true
-        });
-
+        const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
         statusEl.textContent = "جاري الاتصال بـ " + (device.name || "الروبوت") + "...";
 
         const server = await device.gatt.connect();
@@ -191,9 +152,7 @@
                 writableCharacteristics.push(ch);
               }
             }
-          } catch (_) {
-            // تجاهل الخدمات التي لا تسمح بقراءة الخصائص مباشرة
-          }
+          } catch (_) {}
         }
 
         if (writableCharacteristics.length === 0) {
@@ -212,10 +171,7 @@
     }
 
     async function sendCommand(cmd) {
-      if (writableCharacteristics.length === 0 || cmd === lastSentCommand) {
-        return;
-      }
-
+      if (writableCharacteristics.length === 0 || cmd === lastSentCommand) return;
       const encoder = new TextEncoder();
       const payload = encoder.encode(cmd + "\n");
 
@@ -226,11 +182,8 @@
           } else {
             await ch.writeValue(payload);
           }
-        } catch (_) {
-          // متابعة المحاولة على بقية القنوات إن وجدت
-        }
+        } catch (_) {}
       }
-
       lastSentCommand = cmd;
     }
 
@@ -238,11 +191,7 @@
       const labelEl = document.getElementById("label-box");
       try {
         labelEl.textContent = "جاري تحميل نموذج الذكاء الاصطناعي...";
-        const modelURL = MODEL_URL + "model.json";
-        const metadataURL = MODEL_URL + "metadata.json";
-
-        model = await tmImage.load(modelURL, metadataURL);
-        maxPredictions = model.getTotalClasses();
+        model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
 
         webcam = new tmImage.Webcam(320, 240, true);
         await webcam.setup();
@@ -269,7 +218,6 @@
 
     async function predict() {
       if (!model || !webcam) return;
-
       const prediction = await model.predict(webcam.canvas);
       let best = prediction[0];
 
