@@ -93,12 +93,12 @@
     <p class="subtitle">التحكم بالروبوت بحركة اليد واستكشاف حالة غرف المستشفى الثلاث</p>
 
     <div class="controls">
-      <button type="button" onclick="connectBluetooth()">1. اتصال البلوتوث بالروبوت</button>
-      <button type="button" onclick="startCamera()">2. تشغيل الكاميرا والذكاء الاصطناعي</button>
+      <button type="button" onclick="sendCommand('STOP')">اختبار اتصال السكربت الوسيط</button>
+      <button type="button" onclick="startCamera()">تشغيل الكاميرا والذكاء الاصطناعي</button>
     </div>
 
     <div id="bt-status" class="status-box">
-      حالة البلوتوث: غير متصل (تأكدي من فصل كابل USB وإغلاق اتصال mBlock)
+      حالة الربط: بانتظار تشغيل السكربت الوسيط (bridge.py) على الجهاز
     </div>
 
     <div id="webcam-container" class="camera-wrap"></div>
@@ -122,76 +122,44 @@
 
   <script>
     const MODEL_URL = "https://teachablemachine.withgoogle.com/models/DohEIbb62/";
+    const BRIDGE_URL = "http://127.0.0.1:5000/command";
 
     let model;
     let webcam;
-    let writableCharacteristics = [];
     let lastSentCommand = "";
 
-    async function connectBluetooth() {
-      const statusEl = document.getElementById("bt-status");
-      try {
-        if (!navigator.bluetooth) {
-          statusEl.textContent = "المتصفح الحالي لا يدعم Web Bluetooth؛ يُرجى استخدام Google Chrome أو Edge.";
-          return;
-        }
-        writableCharacteristics = [];
-        lastSentCommand = "";
-
-        const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
-        statusEl.textContent = "جاري الاتصال بـ " + (device.name || "الروبوت") + "...";
-
-        const server = await device.gatt.connect();
-        const services = await server.getPrimaryServices();
-
-        for (const service of services) {
-          try {
-            const characteristics = await service.getCharacteristics();
-            for (const ch of characteristics) {
-              if (ch.properties.write || ch.properties.writeWithoutResponse) {
-                writableCharacteristics.push(ch);
-              }
-            }
-          } catch (_) {}
-        }
-
-        if (writableCharacteristics.length === 0) {
-          statusEl.textContent =
-            "تم الاتصال بـ " + (device.name || "الجهاز") +
-            "، ولكن لم يتم العثور على قناة كتابة مباشرة من المتصفح.";
-          return;
-        }
-
-        statusEl.textContent =
-          "متصل بـ " + (device.name || "الروبوت") +
-          " (تم العثور على " + writableCharacteristics.length + " قناة إرسال)";
-      } catch (err) {
-        statusEl.textContent = "تعذر الاتصال بالبلوتوث: " + err.message;
-      }
-    }
-
     async function sendCommand(cmd) {
-      if (writableCharacteristics.length === 0 || cmd === lastSentCommand) return;
-      const encoder = new TextEncoder();
-      const payload = encoder.encode(cmd + "\n");
+      const statusEl = document.getElementById("bt-status");
+      if (!cmd) return;
+      if (cmd === lastSentCommand) return;
 
-      for (const ch of writableCharacteristics) {
-        try {
-          if (ch.properties.writeWithoutResponse) {
-            await ch.writeValueWithoutResponse(payload);
-          } else {
-            await ch.writeValue(payload);
-          }
-        } catch (_) {}
+      try {
+        const res = await fetch(BRIDGE_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ command: cmd })
+        });
+
+        if (res.ok) {
+          lastSentCommand = cmd;
+          statusEl.textContent = "متصل بالسكربت الوسيط — آخر أمر مُرسل: " + cmd;
+        } else {
+          statusEl.textContent = "السكربت الوسيط أعاد استجابة غير متوقعة (" + res.status + ")";
+        }
+      } catch (err) {
+        statusEl.textContent =
+          "تعذر الوصول إلى السكربت الوسيط (تأكدي من تشغيل bridge.py على المنفذ 5000)";
       }
-      lastSentCommand = cmd;
     }
 
     async function startCamera() {
       const labelEl = document.getElementById("label-box");
       try {
         labelEl.textContent = "جاري تحميل نموذج الذكاء الاصطناعي...";
-        model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+        const modelURL = MODEL_URL + "model.json";
+        const metadataURL = MODEL_URL + "metadata.json";
+
+        model = await tmImage.load(modelURL, metadataURL);
 
         webcam = new tmImage.Webcam(320, 240, true);
         await webcam.setup();
@@ -218,6 +186,7 @@
 
     async function predict() {
       if (!model || !webcam) return;
+
       const prediction = await model.predict(webcam.canvas);
       let best = prediction[0];
 
